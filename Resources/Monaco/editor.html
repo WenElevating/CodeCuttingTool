@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Monaco Editor</title>
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background-color: transparent; /* Allows WPF background to show through if needed */
+        }
+        #container {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+    <!-- Load Monaco Editor via Local Assets (Virtual Host) -->
+    <script src="https://app.assets/package/min/vs/loader.js"></script>
+</head>
+<body>
+    <div id="container"></div>
+
+    <script>
+        // Initialize Monaco Editor with absolute virtual host path
+        require.config({ paths: { 'vs': 'https://app.assets/package/min/vs' }});
+
+        let editor;
+
+        require(['vs/editor/editor.main'], function () {
+            // Get URL parameters
+            const urlParams = new URLSearchParams(window.location.search);
+            const language = urlParams.get('language') || 'json';
+            const theme = urlParams.get('theme') || 'vs'; // vs, vs-dark, hc-black
+            const readOnly = urlParams.get('readOnly') === 'true';
+            
+            // Create editor
+            editor = monaco.editor.create(document.getElementById('container'), {
+                value: '',
+                language: language,
+                theme: theme,
+                readOnly: readOnly,
+                automaticLayout: true,
+                minimap: { enabled: false }, // Hide minimap for cleaner look
+                scrollBeyondLastLine: false,
+                fontSize: 13,
+                fontFamily: 'Consolas, "Courier New", monospace',
+                lineNumbers: 'on',
+                renderWhitespace: 'none',
+                wordWrap: 'on' // Enable word wrap by default
+            });
+
+            // Notify host when content changes
+            editor.onDidChangeModelContent((e) => {
+                const content = editor.getValue();
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage({ type: 'contentChanged', value: content });
+                }
+            });
+
+            // Handle messages from host (C#)
+            if (window.chrome && window.chrome.webview) {
+                window.chrome.webview.addEventListener('message', async event => {
+                    const message = event.data;
+                    
+                    if (message.type === 'setValue') {
+                        editor.setValue(message.value);
+                    } else if (message.type === 'setLanguage') {
+                        monaco.editor.setModelLanguage(editor.getModel(), message.value);
+                    } else if (message.type === 'format') {
+                        editor.getAction('editor.action.formatDocument').run();
+                    } else if (message.type === 'setTheme') {
+                         monaco.editor.setTheme(message.value);
+                    }
+                });
+            }
+            
+            // Signal that editor is ready
+            if (window.chrome && window.chrome.webview) {
+                window.chrome.webview.postMessage({ type: 'ready' });
+            }
+        });
+    </script>
+</body>
+</html>
